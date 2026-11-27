@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>显微图像质量评价 · 导入图像</title>
+<title>显微图像质量评价</title>
 <style>
   :root{
     --bg:#070b16; --panel:#0d1424; --line:#1e2b45;
@@ -97,6 +97,11 @@
                  box-shadow:0 0 14px rgba(74,168,255,.22)}
   .nextbtn:active{transform:translateY(1px)}
   .hint{font-size:10.5px;color:var(--mut2);line-height:1.5}
+  .samples{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .slab{font-size:10.5px;color:var(--mut2)}
+  .sbtn{padding:5px 12px;border-radius:8px;cursor:pointer;font-family:inherit;font-size:11.5px;
+        color:#cfe0f7;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+  .sbtn:hover{border-color:#4aa8ff;color:#eaf4ff}
   .why{font-size:10.5px;color:#7d92b4;line-height:1.5;padding:0 2px}
   .ti{display:flex;align-items:center;gap:11px;padding:12px 14px;border-radius:11px;
       background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--bad)}
@@ -179,7 +184,7 @@
 </head>
 <body>
 
-<header><h1>显微图像质量评价 · 导入图像</h1></header>
+<header><h1>显微图像质量评价</h1></header>
 
 <main>
   <div class="drop" id="drop">
@@ -243,6 +248,13 @@
         <h2 class="sec-h"><span class="n">3</span>分析下一张</h2>
         <button class="nextbtn" id="btnNext">选择下一张图像</button>
         <div class="hint">也可以直接把图拖到页面上，或按 Ctrl+V 粘贴</div>
+        <div class="samples" id="samples" hidden>
+          <span class="slab">或看示例图</span>
+          <button class="sbtn" data-s="bright">明场</button>
+          <button class="sbtn" data-s="phase">相差</button>
+          <button class="sbtn" data-s="dark">暗场</button>
+          <button class="sbtn" data-s="fluor">荧光</button>
+        </div>
       </section>
     </aside>
   </section>
@@ -1232,6 +1244,8 @@ var TIFF = (function () {
 </script>
 <script>
 "use strict";
+const MODE_CN = { bright: '明场', phase: '相差', dark: '暗场', fluor: '荧光' };
+const SAMPLES = {};
 const $ = id => document.getElementById(id);
 const cv = $('cv');
 const ctx = cv.getContext('2d', {willReadFrequently:true});
@@ -1239,6 +1253,7 @@ const MAXSIDE = 1200;
 
 let current = null;      // {w,h,data:ImageData, name, ms}
 let displayMode = 'raw'; // raw 原样 / enh 增强
+let forceMode = null;    // 载入示例图时强制指定类型
 let mode = 'bright';
 
 /* ---------- 简短建议（把演示版的长段落压成一句） ---------- */
@@ -1280,13 +1295,24 @@ async function readImage(file){
     const buf = await file.arrayBuffer();
     return await TIFF.decode(buf);
   }
-  const bmp = await createImageBitmap(file);
-  const c = document.createElement('canvas');
-  c.width = bmp.width; c.height = bmp.height;
-  c.getContext('2d').drawImage(bmp, 0, 0);
-  bmp.close && bmp.close();
-  return { width: c.width, height: c.height,
-           data: c.getContext('2d').getImageData(0, 0, c.width, c.height).data };
+  // 用 <img> + objectURL 解码：createImageBitmap 在部分浏览器/文件上会卡住或失败
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('浏览器无法解码这个图片格式'));
+      i.src = url;
+    });
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(im, 0, 0);
+    return { width: c.width, height: c.height,
+             data: cx.getImageData(0, 0, c.width, c.height).data };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /* 缩放 + 取像素 */
@@ -1429,9 +1455,16 @@ async function load(file){
     const a = toAnalysis(img);
     current = { w: a.w, h: a.h, id: a.id, name: file.name, parseMs: t1 - t0 };
     // 每张新图都重新判断明暗类型，不沿用上一张的选择
-    const g = MQ.guessMode(a.id);
-    mode = g.mode;
-    $('autoWhy').textContent = '自动预设：' + g.why;
+    if (forceMode) {
+      mode = forceMode;
+      $('autoWhy').textContent = '示例图，类型已按素材设为「' +
+        MODE_CN[forceMode] + '」';
+      forceMode = null;
+    } else {
+      const g = MQ.guessMode(a.id);
+      mode = g.mode;
+      $('autoWhy').textContent = '自动预设：' + g.why;
+    }
         $('meta').textContent = img.width + '×' + img.height;
     $('drop').classList.add('bar');
     $('drop').querySelector('.t').textContent = file.name;
@@ -1468,6 +1501,20 @@ document.addEventListener('paste', e => {
 });
 
 $('btnNext').addEventListener('click', () => $('file').click());
+
+$('samples').addEventListener('click', async e => {
+  const b = e.target.closest('.sbtn');
+  if (!b) return;
+  const key = b.dataset.s, src = SAMPLES[key];
+  if (!src) return;
+  try {
+    const blob = await (await fetch(src)).blob();
+    forceMode = key;
+    await load(new File([blob], '示例图 · ' + MODE_CN[key], { type: 'image/jpeg' }));
+  } catch (err){ toast('示例图加载失败：' + err); }
+});
+
+if (Object.keys(SAMPLES).length) $('samples').hidden = false;
 
 $('dispSeg').addEventListener('click', e => {
   const b = e.target.closest('button');
