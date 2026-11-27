@@ -1,0 +1,1497 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>显微图像质量评价 · 导入图像</title>
+<style>
+  :root{
+    --bg:#070b16; --panel:#0d1424; --line:#1e2b45;
+    --txt:#e8eefa; --mut:#8fa3c4; --mut2:#63769a;
+    --acc:#3f8cff; --ok:#2ecc71; --warn:#f5a524; --bad:#ef4d5a; --na:#6b7a99;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%; overflow:hidden}
+  body{
+    background:radial-gradient(1200px 600px at 15% -10%,#12203a 0%,transparent 60%),var(--bg);
+    color:var(--txt);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    font-size:13px;line-height:1.55;display:flex;flex-direction:column;min-height:100vh;
+  }
+  header{padding:14px 22px 6px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+        background:linear-gradient(145deg,#1d3a6b,#0f1e38);border:1px solid #2a4a7d;color:#7fb0ff;font-size:17px}
+  h1{font-size:15.5px;font-weight:650;color:#dbe7fa}
+  .sub{color:var(--mut);font-size:11px;margin-top:1px}
+  .badge{font-size:11px;color:#9dc0ff;background:rgba(63,140,255,.09);
+         border:1px solid rgba(63,140,255,.28);padding:3px 9px;border-radius:20px;white-space:nowrap}
+
+  main{flex:1;display:flex;flex-direction:column;padding:4px 22px 16px;min-height:0;gap:12px}
+
+  /* 拖放区 */
+  .drop{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    border:1.5px dashed #27405f;border-radius:16px;cursor:pointer;
+    background:linear-gradient(180deg,rgba(20,32,54,.5),rgba(10,16,28,.4));
+    transition:border-color .16s,background .16s,flex-basis .2s,height .2s;
+  }
+  .drop:hover,.drop.over{border-color:#3f8cff;background:rgba(63,140,255,.06)}
+  .drop .ico{font-size:30px;color:#4a7bb8;line-height:1}
+  .drop .t{font-size:15px;font-weight:600}
+  .drop .s{font-size:11.5px;color:var(--mut2)}
+  .drop.bar{flex:0 0 auto;height:54px;flex-direction:row;gap:12px;padding:0 16px;justify-content:flex-start}
+  .drop.bar .ico{font-size:16px}
+  .drop.bar .t{font-size:12.5px;font-weight:500;color:#c9d8f0;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .drop.bar .s{margin-left:auto}
+
+  /* 结果区 */
+  .result{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;min-height:0}
+  .result[hidden]{display:none}
+  .view{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;
+        flex-direction:column;min-height:0;overflow:hidden}
+  .vhead{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;
+         border-bottom:1px solid var(--line);font-size:11.5px;color:var(--mut)}
+  .vhead .fn{color:#c9d8f0;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .headtools{display:flex;align-items:center;gap:12px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{background:transparent;border:0;color:var(--mut);padding:3px 11px;cursor:pointer;font-family:inherit;font-size:11px}
+  .seg button:hover{color:#cfe0f7}
+  .seg button.on{background:rgba(63,140,255,.16);color:#d6e6ff;font-weight:600}
+  .frame{position:relative;flex:1;min-height:0;margin:10px;border-radius:10px;background:#04070e;overflow:hidden}
+  .frame canvas{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;display:block;border-radius:8px}
+  .foot{padding:8px 14px;border-top:1px solid var(--line);font-size:10.5px;color:var(--mut2);
+        display:flex;justify-content:space-between;gap:10px}
+
+  .side{display:flex;flex-direction:column;gap:18px;min-height:0;overflow:auto;padding-right:2px}
+  .verdict{display:flex;align-items:center;gap:15px;padding:14px 16px;
+           background:linear-gradient(135deg,#101d33,#0c1524);border:1px solid var(--line);border-radius:14px;flex:none}
+  .ring{position:relative;width:72px;height:72px;flex:none}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .num{position:absolute;inset:0;display:grid;place-items:center;font-size:20px;font-weight:700}
+  .vd{font-size:17px;font-weight:650}
+  .vs{color:var(--mut);font-size:11.5px;margin-top:2px}
+
+  .sec__unused{font-size:11.5px;color:#a9c9ff;font-weight:600;letter-spacing:.3px;margin-bottom:-3px;
+          background:rgba(74,168,255,.16);border:1px solid rgba(120,190,255,.55);
+          padding:5px 11px;border-radius:9px;align-self:flex-start}
+  .modes{display:flex;gap:4px;flex:none;flex-wrap:wrap;padding:4px;
+         border:2px solid #4aa8ff;
+         box-shadow:0 0 0 4px rgba(74,168,255,.14), 0 0 20px rgba(74,168,255,.28);border-radius:12px;background:rgba(74,168,255,.09)}
+  .mode{flex:1;padding:6px 10px;text-align:center;font-size:12px;border-radius:8px;cursor:pointer;
+        border:1px solid var(--line);background:#0f1828;color:var(--mut);font-family:inherit;transition:.15s}
+  .mode:hover{border-color:#31507f;color:#cfe0f7}
+  .mode.on{background:rgba(63,140,255,.13);border-color:#3f6fbf;color:#d6e6ff;font-weight:600}
+
+  .sec{display:flex;flex-direction:column;gap:10px}
+  .sec-h{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;
+         letter-spacing:.5px;color:#edf4ff;margin:0;padding:2px 0}
+  .sec-h .n{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;flex:none;
+            font-size:12.5px;font-weight:700;color:#08121f;background:#4aa8ff;
+            box-shadow:0 0 10px rgba(74,168,255,.5)}
+  .sec-h::after{content:"";flex:1;height:1px;
+                background:linear-gradient(90deg,rgba(74,168,255,.45),rgba(74,168,255,0))}
+  .nextbtn{width:100%;padding:11px 14px;border-radius:10px;cursor:pointer;font-family:inherit;
+           font-size:13px;font-weight:600;color:#dceaff;text-align:center;
+           background:rgba(74,168,255,.1);border:1px solid rgba(74,168,255,.55);transition:.15s}
+  .nextbtn:hover{background:rgba(74,168,255,.2);border-color:#4aa8ff;
+                 box-shadow:0 0 14px rgba(74,168,255,.22)}
+  .nextbtn:active{transform:translateY(1px)}
+  .hint{font-size:10.5px;color:var(--mut2);line-height:1.5}
+  .why{font-size:10.5px;color:#7d92b4;line-height:1.5;padding:0 2px}
+  .ti{display:flex;align-items:center;gap:11px;padding:12px 14px;border-radius:11px;
+      background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--bad)}
+  .ti.warn{border-left-color:var(--warn)}
+  .ti .n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:none;
+         font-size:11px;color:#0b1220;font-weight:700;background:var(--bad)}
+  .ti.warn .n{background:var(--warn)}
+  .ti .lab{font-size:14.5px;font-weight:650;color:#eaf1ff}
+  .ti .sev{margin-left:auto;font-size:10px;color:var(--mut2)}
+  .evlist{display:flex;flex-direction:column;gap:9px;padding-bottom:10px}
+  .evi{border-left:2px solid #24344f;padding-left:10px}
+  .evi.bad{border-left-color:var(--bad)} .evi.warn{border-left-color:var(--warn)}
+  .evi .h{font-size:11.5px;font-weight:600;color:#d7e5fb}
+  .evi .e{font-size:10.5px;color:#7d92b4;margin-top:2px;font-variant-numeric:tabular-nums}
+  .evi .a{font-size:11px;color:#b7c6de;margin-top:4px;line-height:1.55}
+  .issues{display:flex;flex-direction:column;gap:8px}
+  .it{display:flex;gap:10px;padding:10px 12px;border-radius:11px;background:var(--panel);
+      border:1px solid var(--line);border-left:3px solid var(--na)}
+  .it.bad{border-left-color:var(--bad)}
+  .it.warn{border-left-color:var(--warn)}
+  .it.ok{border-left-color:var(--ok)}
+  .it.na{border-left-color:var(--na);opacity:.7}
+  .it .dot{width:6px;height:6px;border-radius:50%;margin-top:6px;flex:none;background:var(--na)}
+  .it.bad .dot{background:var(--bad)} .it.warn .dot{background:var(--warn)} .it.ok .dot{background:var(--ok)}
+  .it .body{min-width:0;flex:1}
+  .it .line1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .it .fac{font-size:10.5px;color:var(--mut)}
+  .it .title{font-size:12.5px;font-weight:600;color:#eaf1ff}
+  .it .fix{font-size:11.5px;color:#b7c6de;margin-top:3px}
+  .it .fix b{color:#ffd39a;font-weight:600}
+  .it .ev{font-size:10.5px;color:#7d92b4;margin-top:2px;font-variant-numeric:tabular-nums}
+
+  .allgood{padding:14px;text-align:center;color:#9be8bb;background:rgba(46,204,113,.06);
+           border:1px solid rgba(46,204,113,.25);border-radius:12px;font-size:12.5px}
+
+  details.ev{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 14px;flex:none}
+  details.ev summary{cursor:pointer;padding:9px 0;font-size:11.5px;color:var(--mut);list-style:none;outline:none}
+  details.ev summary::-webkit-details-marker{display:none}
+  details.ev summary::before{content:"▸ ";color:var(--mut2)}
+  details.ev[open] summary::before{content:"▾ "}
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;padding:0 0 12px;font-variant-numeric:tabular-nums}
+  .mg{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;border-bottom:1px solid #131e33;padding-bottom:3px}
+  .mg span{color:var(--mut2)} .mg b{color:#c2d3ec;font-weight:500}
+
+  #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;
+         background:#16233c;border:1px solid #2c4670;color:#d7e5fb;padding:9px 16px;border-radius:10px;
+         font-size:12px;transition:.2s;max-width:70vw;z-index:99}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  footer{padding:0 22px 10px;color:var(--mut2);font-size:10.5px}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#1d2b45;border-radius:6px}
+  @media (max-width:1100px){
+    html,body{height:auto;overflow:auto}
+    body{min-height:100vh}
+    .result{grid-template-columns:1fr;grid-auto-rows:min-content;flex:none}
+    .view{height:auto}
+    .frame{flex:none;height:44vh;min-height:200px}
+    .side{overflow:visible;padding-right:0}
+    .drop{flex:none;min-height:38vh}
+  }
+  @media (max-width:700px){
+    header{padding:10px 12px 4px}
+    h1{font-size:14px}
+    main{padding:4px 12px 16px;gap:10px}
+    .drop.bar{height:auto;min-height:0;padding:10px 12px;flex-wrap:wrap;gap:6px}
+    .drop.bar .t{max-width:100%;font-size:11.5px}
+    .drop.bar .s{font-size:10px;margin-left:0;width:100%}
+    .frame{height:38vh;min-height:170px;margin:8px}
+    .vhead{flex-wrap:wrap;gap:6px;padding:7px 10px}
+    .sec__unused{font-size:10.5px;padding:4px 8px}
+    .mode{padding:6px 8px;font-size:11.5px}
+    .verdict{padding:11px 13px;gap:12px}
+    .ring{width:58px;height:58px}
+    .ring svg{width:58px;height:58px}
+    .ring .num{font-size:17px}
+    .foot{flex-wrap:wrap;gap:4px}
+    .mgrid{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<header><h1>显微图像质量评价 · 导入图像</h1></header>
+
+<main>
+  <div class="drop" id="drop">
+    <div class="ico">⬆</div>
+    <div class="t">把显微图像拖到这里，或点击选择</div>
+    <div class="s">支持 TIFF / TIF / PNG / JPG / BMP　·　也可以直接 Ctrl+V 粘贴</div>
+    <input type="file" id="file" accept=".tif,.tiff,.png,.jpg,.jpeg,.bmp,.jfif" hidden>
+  </div>
+
+  <section class="result" id="result" hidden>
+    <div class="view">
+      <div class="vhead">
+        <div class="headtools">
+          <div class="seg" id="dispSeg">
+            <button data-d="raw" class="on">原样</button>
+            <button data-d="enh">增强</button>
+          </div>
+          <span id="meta"></span>
+        </div>
+      </div>
+      <div class="frame"><canvas id="cv"></canvas></div>
+      <div class="foot"><span id="timing"></span><span id="dispNote">显示：原样（与看图工具一致）· 判定用原始像素</span></div>
+    </div>
+    <aside class="side">
+      <section class="sec">
+        <h2 class="sec-h"><span class="n">1</span>选择图像类型</h2>
+        <div class="modes" id="modes">
+          <button class="mode" data-mode="bright">明场</button>
+          <button class="mode" data-mode="phase">相差</button>
+          <button class="mode" data-mode="dark">暗场</button>
+          <button class="mode" data-mode="fluor">荧光</button>
+        </div>
+        <div class="why" id="autoWhy"></div>
+      </section>
+
+      <section class="sec">
+        <h2 class="sec-h"><span class="n">2</span>分析结果与建议</h2>
+<div class="verdict">
+                <div class="ring">
+                  <svg width="72" height="72" viewBox="0 0 72 72">
+                    <circle cx="36" cy="36" r="30" fill="none" stroke="#16233a" stroke-width="7"></circle>
+                    <circle id="arc" cx="36" cy="36" r="30" fill="none" stroke="#2ecc71" stroke-width="7"
+                            stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="188.5"></circle>
+                  </svg>
+                  <div class="num" id="score">--</div>
+                </div>
+                <div>
+                  <div class="vd" id="verdict">分析中…</div>
+                  <div class="vs" id="vsub"></div>
+                </div>
+              </div>
+        <div class="issues" id="issues"></div>
+        <details class="ev">
+                <summary>判断依据与建议（点击展开）</summary>
+                <div id="evList" class="evlist"></div>
+                <div class="mgrid" id="metrics"></div>
+              </details>
+              </section>
+
+      <section class="sec">
+        <h2 class="sec-h"><span class="n">3</span>分析下一张</h2>
+        <button class="nextbtn" id="btnNext">选择下一张图像</button>
+        <div class="hint">也可以直接把图拖到页面上，或按 Ctrl+V 粘贴</div>
+      </section>
+    </aside>
+  </section>
+</main>
+
+
+<div id="toast"></div>
+
+<script>/*
+ * 显微图像质量评价引擎 v0.1
+ * 纯前端实现：像素 -> 特征 -> 判决 -> 建议
+ * 物理模型： I = B + S
+ *   B  照明/偏置背景场（低频，块中值估计）
+ *   S  标本信号（高频残差）
+ */
+var MQ = (function () {
+  'use strict';
+
+  /* ---------------- 阈值表（全部可调，集中在这里便于标定） ---------------- */
+  var TH = {
+    bright: {
+      bgOver: 242,        // 背景本底 > 视为过亮
+      clipOver: 0.02,     // 削顶像素占比
+      dynLow: 0.075,      // (p99-p1)/255 低于此 -> 对比度不足
+      focusWarn: 2.8,     // 边缘宽度(px) 超过 -> 轻微失焦
+      focusBad: 3.6,      // 超过 -> 明显失焦
+      sharpLow: 0.020,    // 内容归一化梯度低于此 -> 锐度偏低
+      emptyFrac: 0.012,   // 结构像素占比低于此 -> 视野内几乎无结构
+      castWarn: 8.0,      // 白平衡偏离 %
+      castBad: 15.0,
+      haloGood: 0.20,     // 相差环过冲比
+      haloWeak: 0.12
+    },
+    phase: {
+      bgOver: 242,
+      clipOver: 0.02,
+      dynLow: 0.030,      // xiangcha images have low global contrast by nature
+      focusWarn: 2.8,
+      focusBad: 3.6,
+      emptyFrac: 0.008,
+      castWarn: 8.0,
+      castBad: 15.0,
+      haloGood: 0.30,
+      haloWeak: 0.18
+    },
+    dark: {
+      bgBad: 55,          // 暗场背景本底应接近 0
+      bgWarn: 32,
+      clipOver: 0.008,
+      dynLow: 0.10,
+      castWarn: 12.0
+    },
+    fluor: {
+      bgWarn: 13,         // 单通道背景(20分位) 超过 -> 黑平衡/环境光
+      bgBad: 20,
+      plateauWarn: 0.12,  // 顶部 15% 像素占前景比例 -> 增益过高
+      plateauBad: 0.22,
+      clipOver: 0.003,    // 单通道削顶占比。图里那根红色标尺约占 0.16%，所以在 0.3% 以下不会误报
+      hotOver: 0.015,     // 单通道 >=245 的像素占比高于此 -> 接近饱和
+      weakSignal: 26,     // p99 低于此 -> 信号弱（旧）
+      sigWarn: 45,        // p99 低于此 -> 信号偏弱
+      sigBad: 20,         // p99 低于此 -> 信号很弱
+      focusWarn: 3.8,     // 荧光边缘天生比明场软
+      focusBad: 4.8,
+      shadowLow: 0.10     // 强通道与弱通道比值低于此 -> 通道不分离
+    }
+  };
+
+  /* ---------------- 基础工具 ---------------- */
+  function pctl(hist, n, q) {
+    var t = q * n, a = 0, v;
+    for (v = 0; v < 256; v++) { a += hist[v]; if (a >= t) return v; }
+    return 255;
+  }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  /* ---------------- 前景纹理（信号被压平会明显偏低） ---------------- */
+  function textureIndex(L, bg, p99, bgLevel, w, h) {
+    var sat = new Float64Array((w + 1) * (h + 1));
+    for (var y = 0; y < h; y++) {
+      var s = 0, r0 = y * (w + 1), r1 = (y + 1) * (w + 1);
+      for (var x = 0; x < w; x++) {
+        s += L[y * w + x];
+        sat[r1 + x + 1] = sat[r0 + x + 1] + s;
+      }
+    }
+    var thr = bgLevel + 0.15 * (p99 - bgLevel);
+    var sumHp = 0, sumV = 0, cnt = 0;
+    for (y = 1; y < h - 1; y += 2) {
+      for (x = 1; x < w - 1; x += 2) {
+        var v = L[y * w + x];
+        if (v < thr || v < 20) continue;
+        var x0 = Math.max(0, x - 2), y0 = Math.max(0, y - 2);
+        var x1 = Math.min(w, x + 3), y1 = Math.min(h, y + 3);
+        var a = sat[y0 * (w + 1) + x0], b = sat[y0 * (w + 1) + x1];
+        var c = sat[y1 * (w + 1) + x0], d = sat[y1 * (w + 1) + x1];
+        var mean = (d - b - c + a) / ((x1 - x0) * (y1 - y0));
+        sumHp += Math.abs(v - mean); sumV += v; cnt++;
+      }
+    }
+    return cnt > 500 ? sumHp / (sumV + 1e-6) : null;
+  }
+
+  /* ---------------- 边缘宽度：对焦的物理量 ----------------
+     沿梯度方向取 9 点剖面，宽度 = 幅度 / 最大斜率（像素）。
+     清晰台阶 ~2 px，离焦越远越宽；噪声边缘靠"幅度 > 8σ"挡掉。 */
+  function edgeWidth(gx, gy, L, w, h, noise) {
+    var n = w * h, i;
+    var gm = new Float32Array(n), mx = 0;
+    for (i = 0; i < n; i++) {
+      var m = Math.sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
+      gm[i] = m; if (m > mx) mx = m;
+    }
+    if (mx < 3) return { width: null, n: 0 };
+    var bins = 512, hb = new Int32Array(bins), sc = bins / mx;
+    for (i = 0; i < n; i++) hb[Math.min(bins - 1, (gm[i] * sc) | 0)]++;
+    var target = n * 0.98, acc = 0, thr = mx;
+    for (i = 0; i < bins; i++) { acc += hb[i]; if (acc >= target) { thr = i / sc; break; } }
+    if (thr < 1) thr = 1;
+
+    var cand = [], step = Math.max(1, Math.floor(n / 40000));
+    for (i = 0; i < n; i += step) if (gm[i] > thr) cand.push(i);
+    if (cand.length > 2500) {
+      var pick = [], k = cand.length / 2500;
+      for (var j = 0; j < 2500; j++) pick.push(cand[(j * k) | 0]);
+      cand = pick;
+    }
+    var amin = Math.max(10, 8 * noise), ws = [];
+    for (var c = 0; c < cand.length; c++) {
+      var p = cand[c], y = (p / w) | 0, x = p - y * w;
+      if (x < 5 || y < 5 || x > w - 6 || y > h - 6) continue;
+      var vx = gx[p], vy = gy[p], nn = Math.sqrt(vx * vx + vy * vy);
+      if (nn < 1e-6) continue;
+      vx /= nn; vy /= nn;
+      var lo = 1e9, hi = -1e9, pv = [], prev = null, slope = 0;
+      for (var t = -4; t <= 4; t++) {
+        var sx = x + t * vx, sy = y + t * vy;
+        var v = bilinear(L, w, h, sx, sy);
+        pv.push(v);
+        if (v < lo) lo = v; if (v > hi) hi = v;
+      }
+      for (var q = 1; q < pv.length; q++) {
+        var d = Math.abs(pv[q] - pv[q - 1]);
+        if (d > slope) slope = d;
+      }
+      if (hi - lo < amin || slope < 1e-3) continue;
+      ws.push((hi - lo) / slope);
+    }
+    if (ws.length < 20) return { width: null, n: ws.length };
+    ws.sort(function (a, b) { return a - b; });
+    return { width: ws[ws.length >> 1], n: ws.length };
+  }
+
+  function bilinear(A, w, h, x, y) {
+    var x0 = x | 0, y0 = y | 0;
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+    if (x0 > w - 2) x0 = w - 2; if (y0 > h - 2) y0 = h - 2;
+    var fx = x - x0, fy = y - y0;
+    var i = y0 * w + x0;
+    var a = A[i], b = A[i + 1], c = A[i + w], d = A[i + w + 1];
+    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+  }
+
+  /* ---------------- 噪声估计：高频残差的稳健标准差 ---------------- */
+  function estimateNoise(L, w, h) {
+    var nb = 512, hist = new Int32Array(nb), scale = nb / 64, cnt = 0;
+    for (var y = 1; y < h - 1; y += 2) {
+      for (var x = 1; x < w - 1; x += 2) {
+        var i = y * w + x;
+        var m = (L[i - 1] + L[i + 1] + L[i - w] + L[i + w] + L[i]) / 5;
+        var v = Math.abs(L[i] - m);
+        if (v > 63.9) continue;
+        hist[(v * scale) | 0]++; cnt++;
+      }
+    }
+    if (!cnt) return 0.5;
+    var acc = 0, med = 1;
+    for (var k = 0; k < nb; k++) { acc += hist[k]; if (acc >= cnt >> 1) { med = (k + 0.5) / scale; break; } }
+    return Math.max(0.15, 1.4826 * med);
+  }
+
+  /* ---------------- 主分析 ---------------- */
+  function analyze(img, mode, phaseOn) {
+    var t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    var w = img.width, h = img.height, n = w * h, data = img.data;
+
+    var L = new Float32Array(n);
+    var hR = new Int32Array(256), hG = new Int32Array(256), hB = new Int32Array(256), hL = new Int32Array(256);
+    // 挖掉右下角的标尺/水印，避免把红色标尺当成"饱和信号"
+    var hR2 = new Int32Array(256), hG2 = new Int32Array(256), hB2 = new Int32Array(256), n2 = 0;
+    var cutX = Math.floor(w * 0.76), cutY = Math.floor(h * 0.85);
+    var satCnt = 0, sum = 0;
+    for (var i = 0, p = 0; i < n; i++, p += 4) {
+      var r = data[p], g = data[p + 1], b = data[p + 2];
+      var yy0 = (i / w) | 0, xx0 = i - yy0 * w;
+      if (!(xx0 > cutX && yy0 > cutY)) { hR2[r]++; hG2[g]++; hB2[b]++; n2++; }
+      var l = 0.299 * r + 0.587 * g + 0.114 * b;
+      L[i] = l; sum += l;
+      hR[r]++; hG[g]++; hB[b]++;
+      hL[l < 0 ? 0 : l > 255 ? 255 : (l + 0.5) | 0]++;
+      var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      if (mx - mn > 45 && mx > 70) satCnt++;
+    }
+    var mean = sum / n;
+    var p1 = pctl(hL, n, 0.01), p5 = pctl(hL, n, 0.05), p50 = pctl(hL, n, 0.50),
+        p95 = pctl(hL, n, 0.95), p99 = pctl(hL, n, 0.99);
+    var clipHi = 0, clipLo = 0;
+    for (var v = 252; v < 256; v++) clipHi += hL[v];
+    for (v = 0; v < 4; v++) clipLo += hL[v];
+    clipHi /= n; clipLo /= n;
+
+    /* --- 背景场 B：块内分位值 + 双线性上采样 ---
+       块的尺度必须明显大于目标，否则中值会跟着目标一起走，S 被吃掉。
+       明场目标偏暗 -> 取块内 65 分位（亮的多数是背景）
+       暗场/荧光目标偏亮 -> 取块内 20 分位（暗的多数是背景） */
+    var bs = Math.max(24, Math.round(Math.min(w, h) / 10));
+    var bq = mode === 'bright' ? 0.65 : 0.20;
+    var gw = Math.ceil(w / bs), gh = Math.ceil(h / bs);
+    var grid = new Float32Array(gw * gh), bstd = new Float32Array(gw * gh);
+    var stride = bs >= 20 ? 2 : 1, buf = [];
+    for (var by = 0; by < gh; by++) {
+      for (var bx = 0; bx < gw; bx++) {
+        var x0 = bx * bs, x1 = Math.min(w, x0 + bs), y0 = by * bs, y1 = Math.min(h, y0 + bs);
+        buf.length = 0;
+        for (var y = y0; y < y1; y += stride) {
+          var row = y * w;
+          for (var x = x0; x < x1; x += stride) buf.push(L[row + x]);
+        }
+        if (!buf.length) buf.push(L[y0 * w + x0]);
+        buf.sort(function (a, b) { return a - b; });
+        var med = buf[Math.min(buf.length - 1, Math.floor(bq * (buf.length - 1)))];
+        grid[by * gw + bx] = med;
+        var s2 = 0;
+        for (var q = 0; q < buf.length; q++) { var d = buf[q] - med; s2 += d * d; }
+        bstd[by * gw + bx] = Math.sqrt(s2 / buf.length);
+      }
+    }
+    // 网格 3x3 中值，压掉个别落在细胞上的块
+    var grid2 = new Float32Array(gw * gh);
+    for (by = 0; by < gh; by++) for (bx = 0; bx < gw; bx++) {
+      var nb = [];
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        var yy = clamp(by + dy, 0, gh - 1), xx = clamp(bx + dx, 0, gw - 1);
+        nb.push(grid[yy * gw + xx]);
+      }
+      nb.sort(function (a, b) { return a - b; });
+      grid2[by * gw + bx] = nb[4];
+    }
+    var bg = new Float32Array(n);
+    for (y = 0; y < h; y++) {
+      var fy = (y + 0.5) / bs - 0.5; if (fy < 0) fy = 0; if (fy > gh - 1) fy = gh - 1;
+      var iy = fy | 0, ty = fy - iy, iy2 = Math.min(iy + 1, gh - 1);
+      for (x = 0; x < w; x++) {
+        var fx = (x + 0.5) / bs - 0.5; if (fx < 0) fx = 0; if (fx > gw - 1) fx = gw - 1;
+        var ix = fx | 0, tx = fx - ix, ix2 = Math.min(ix + 1, gw - 1);
+        var a00 = grid2[iy * gw + ix], a10 = grid2[iy * gw + ix2],
+            a01 = grid2[iy2 * gw + ix], a11 = grid2[iy2 * gw + ix2];
+        bg[y * w + x] = (a00 * (1 - tx) + a10 * tx) * (1 - ty) + (a01 * (1 - tx) + a11 * tx) * ty;
+      }
+    }
+
+    /* --- 信号 S 与梯度 --- */
+    var S = new Float32Array(n);
+    var structCnt = 0, gsum = 0;
+    for (i = 0; i < n; i++) {
+      S[i] = L[i] - bg[i];
+      if (S[i] > 6 || S[i] < -6) structCnt++;
+    }
+    var gxA = new Float32Array(n), gyA = new Float32Array(n);
+    for (y = 1; y < h - 1; y++) {
+      row = y * w;
+      for (x = 1; x < w - 1; x++) {
+        var gx = (L[row + x + 1] - L[row + x - 1]) * 0.5;
+        var gy = (L[row + w + x] - L[row - w + x]) * 0.5;
+        gxA[row + x] = gx; gyA[row + x] = gy;
+        gsum += Math.sqrt(gx * gx + gy * gy);
+      }
+    }
+    var grad = gsum / n;
+    var contrast = p95 - p5;
+    var dyn = (p99 - p1) / 255;
+    var gn = grad / (contrast + 1);
+
+    /* --- 逐通道背景与顶部平台 ---
+       增益过高时信号常常在 255 以下就被压平（导出时整体缩放过），
+       只看“是否等于 255”会漏判，所以要看“顶部 3 级像素占前景的比例”。 */
+    var chStats = [hR2, hG2, hB2].map(function (h) {
+      var mx = 255; while (mx > 0 && h[mx] === 0) mx--;
+      var top3 = h[mx] + (mx >= 1 ? h[mx - 1] : 0) + (mx >= 2 ? h[mx - 2] : 0);
+      var thr = Math.max(20, Math.round(mx * 0.25)), fg = 0, meanV = 0, hi = 0;
+      var hiThr = Math.round(mx * 0.85);
+      for (var v = 0; v < 256; v++) {
+        meanV += h[v] * v;
+        if (v >= thr && v <= mx) fg += h[v];
+        if (v >= hiThr) hi += h[v];
+      }
+      var bg20 = 0, acc = 0, target = n2 * 0.2;
+      for (var q = 0; q < 256; q++) { acc += h[q]; if (acc >= target) { bg20 = q; break; } }
+      // 顶部 15% 占前景的比例：信号被压平时会明显偏高，且不怕JPEG抹平顶部那几级
+      return { max: mx, fg: fg, bg20: bg20, mean: meanV / Math.max(n2, 1), h: h,
+               plateau: (p99 >= 40 && mx >= 150 && fg > 400 && hi > n2 * 0.01) ? hi / fg : 0 };
+    });
+    var plateau = 0, bgChMax = 0, domCh = 0;
+    for (i = 0; i < 3; i++) {
+      if (chStats[i].mean > chStats[domCh].mean) domCh = i;
+      if (chStats[i].bg20 > bgChMax) bgChMax = chStats[i].bg20;
+    }
+    plateau = chStats[domCh].plateau;
+    var domMax = chStats[domCh].max;
+
+    /* --- 逐通道削顶：荧光常常只有某一个通道饱和，用亮度削顶会漏判 ---
+       （纯绿 G=255 时亮度只有 150，clipHi 仍是 0） */
+    var clipCh = [0, 0, 0], hotCh = [0, 0, 0];
+    for (i = 0; i < 256; i++) {
+      if (i >= 253) { clipCh[0] += hR[i]; clipCh[1] += hG[i]; clipCh[2] += hB[i]; }
+      else if (i >= 245) { hotCh[0] += hR[i]; hotCh[1] += hG[i]; hotCh[2] += hB[i]; }
+    }
+    clipCh[0] /= n; clipCh[1] /= n; clipCh[2] /= n;
+    hotCh[0] /= n; hotCh[1] /= n; hotCh[2] /= n;
+
+    /* --- 噪声：高频残差的 MAD（比块标准差稳，不会被纹理带偏） --- */
+    var noise = estimateNoise(L, w, h);
+
+    /* --- 对焦：沿梯度方向的边缘宽度 --- */
+    var ew = edgeWidth(gxA, gyA, L, w, h, noise);
+    var edgeW = ew.width, nEdge = ew.n;
+
+    /* --- 背景统计 --- */
+    var bgHist = new Int32Array(256), bgList = [];
+    for (i = 0; i < grid2.length; i++) {
+      var bv = clamp(Math.round(grid2[i]), 0, 255);
+      bgHist[bv]++; bgList.push(grid2[i]);
+    }
+    bgList.sort(function (a, b) { return a - b; });
+    var bgLevel = bgList[bgList.length >> 1];
+    var bgP5 = pctl(bgHist, grid2.length, 0.05), bgP95 = pctl(bgHist, grid2.length, 0.95);
+    var bgSpread = (bgP95 - bgP5) / 255;
+
+    /* --- 纹理：前景内部的高频能量占比（信号被压平时会明显偏低） --- */
+    var texture = textureIndex(L, bg, p99, bgLevel, w, h);
+
+    /* --- 色偏 --- */
+    var cR = 0, cG = 0, cB = 0;
+    for (i = 0; i < 256; i++) { cR = hR[i] ? i : cR; }
+    cR = pctl(hR, n, 0.5); cG = pctl(hG, n, 0.5); cB = pctl(hB, n, 0.5);
+    var cmean = (cR + cG + cB) / 3;
+    var cast = (Math.max(cR, cG, cB) - Math.min(cR, cG, cB)) / (cmean + 1e-6) * 100;
+
+    /* --- 对象 + 相差环过冲（仅明场且开启相差检查时计算） --- */
+    var halo = null, objs = [];
+    if (mode === 'bright' || mode === 'phase') {
+      var res = haloScore(S, bg, w, h);
+      halo = res.score; objs = res.objs; res = null;
+    }
+
+    var m = {
+      w: w, h: h, mean: mean, p1: p1, p5: p5, p50: p50, p95: p95, p99: p99,
+      contrast: contrast, dyn: dyn, gn: gn, grad: grad,
+      clipHi: clipHi, clipLo: clipLo,
+      bgLevel: bgLevel, bgSpread: bgSpread, noise: noise, snr: contrast / (noise + 1e-6),
+      cast: cast, rgb: [cR, cG, cB],
+      clipCh: clipCh, clipChMax: Math.max(clipCh[0], clipCh[1], clipCh[2]),
+      plateau: plateau, bgChMax: bgChMax, domMax: domMax, domCh: domCh, chStats: chStats,
+      hotCh: hotCh, hotChMax: Math.max(hotCh[0], hotCh[1], hotCh[2]),
+      texture: texture, edgeW: edgeW, nEdge: nEdge,
+      satFrac: satCnt / n, structFrac: structCnt / n,
+      chanP99: [pctl(hR, n, 0.99), pctl(hG, n, 0.99), pctl(hB, n, 0.99)],
+      chanBg: [pctl(hR, n, 0.10), pctl(hG, n, 0.10), pctl(hB, n, 0.10)],
+      halo: halo, nObj: objs.length
+    };
+    var t1 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    return { metrics: m, findings: judge(m, mode, phaseOn), ms: t1 - t0, objs: objs, bg: bg, S: S, lum: L, w: w, h: h };
+  }
+
+  /* ---------------- 相差环：逐对象外环过冲 ---------------- */
+  function haloScore(S, bg, w, h) {
+    var n = w * h, i;
+    var mask = new Uint8Array(n);
+    for (i = 0; i < n; i++) mask[i] = (S[i] > 3 || S[i] < -3) ? 1 : 0;
+
+    var lab = new Int32Array(n), stack = new Int32Array(n), nl = 0;
+    var areas = [], boxes = [], ssum = [];
+    for (i = 0; i < n; i++) {
+      if (!mask[i] || lab[i]) continue;
+      nl++; var sp = 0; stack[sp++] = i; lab[i] = nl;
+      var x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, area = 0, ss = 0;
+      while (sp > 0) {
+        var p = stack[--sp], y = (p / w) | 0, x = p - y * w;
+        area++; ss += Math.abs(S[p]);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && mask[p - 1] && !lab[p - 1]) { lab[p - 1] = nl; stack[sp++] = p - 1; }
+        if (x < w - 1 && mask[p + 1] && !lab[p + 1]) { lab[p + 1] = nl; stack[sp++] = p + 1; }
+        if (p >= w && mask[p - w] && !lab[p - w]) { lab[p - w] = nl; stack[sp++] = p - w; }
+        if (p < n - w && mask[p + w] && !lab[p + w]) { lab[p + w] = nl; stack[sp++] = p + w; }
+      }
+      areas.push(area); boxes.push([x0, y0, x1, y1]); ssum.push(ss);
+    }
+
+    // 只取面积合理的对象，按平均对比度排序，最多 60 个
+    var cand = [];
+    for (i = 0; i < nl; i++) {
+      var a = areas[i];
+      if (a < 25 || a > 4000) continue;
+      cand.push({ id: i + 1, area: a, c: ssum[i] / a, box: boxes[i] });
+    }
+    cand.sort(function (p, q) { return q.c - p.c; });
+    cand = cand.slice(0, 60);
+
+    var gains = [], out = [];
+    for (var k = 0; k < cand.length; k++) {
+      var o = cand[k], b = o.box;
+      var ex0 = Math.max(0, b[0] - 8), ey0 = Math.max(0, b[1] - 8),
+          ex1 = Math.min(w - 1, b[2] + 8), ey1 = Math.min(h - 1, b[3] + 8);
+      var bw = ex1 - ex0 + 1, bh = ey1 - ey0 + 1;
+      if (bw * bh < 1) continue;
+      var m0 = new Uint8Array(bw * bh), dist = new Int32Array(bw * bh);
+      for (var yy = 0; yy < bh; yy++) for (var xx = 0; xx < bw; xx++) {
+        var gi = (ey0 + yy) * w + (ex0 + xx);
+        var ons = lab[gi] === o.id ? 1 : 0;
+        m0[yy * bw + xx] = ons;
+        dist[yy * bw + xx] = ons ? 0 : 9999;
+      }
+      chebDist(dist, bw, bh);
+      var rs = 0, rc = 0, is = 0, ic = 0;
+      for (yy = 0; yy < bh; yy++) for (xx = 0; xx < bw; xx++) {
+        var j = yy * bw + xx, dj = dist[j];
+        if (dj === 0) { is += S[(ey0 + yy) * w + (ex0 + xx)]; ic++; }
+        else if (dj >= 2 && dj <= 4) { rs += S[(ey0 + yy) * w + (ex0 + xx)]; rc++; }
+      }
+      if (rc < 8 || ic < 10) continue;
+      var c = Math.abs(is / ic);
+      if (c < 2) continue;
+      var gain = clamp((rs / rc) / c, -3, 3);
+      gains.push(gain);
+      out.push({ x: b[0], y: b[1], w: b[2] - b[0] + 1, h: b[3] - b[1] + 1, gain: gain });
+    }
+    var score = 0;
+    if (gains.length >= 3) {
+      gains.sort(function (a, b) { return a - b; });
+      score = gains[Math.min(gains.length - 1, Math.floor(gains.length * 0.9))];
+    }
+    out.sort(function (a, b) { return b.gain - a.gain; });
+    return { score: gains.length >= 3 ? score : null, objs: out.slice(0, 40) };
+  }
+
+
+  // 切比雪夫距离变换（两遍扫描），用于取对象外侧 2~4 px 的环带
+  function chebDist(d, w, h) {
+    var x, y, i, best;
+    for (y = 0; y < h; y++) {
+      for (x = 0; x < w; x++) {
+        i = y * w + x; if (d[i] === 0) continue; best = d[i];
+        if (x > 0) best = Math.min(best, d[i - 1] + 1);
+        if (y > 0) {
+          best = Math.min(best, d[i - w] + 1);
+          if (x > 0) best = Math.min(best, d[i - w - 1] + 1);
+          if (x < w - 1) best = Math.min(best, d[i - w + 1] + 1);
+        }
+        d[i] = best;
+      }
+    }
+    for (y = h - 1; y >= 0; y--) {
+      for (x = w - 1; x >= 0; x--) {
+        i = y * w + x; if (d[i] === 0) continue; best = d[i];
+        if (x < w - 1) best = Math.min(best, d[i + 1] + 1);
+        if (y < h - 1) {
+          best = Math.min(best, d[i + w] + 1);
+          if (x > 0) best = Math.min(best, d[i + w - 1] + 1);
+          if (x < w - 1) best = Math.min(best, d[i + w + 1] + 1);
+        }
+        d[i] = best;
+      }
+    }
+  }
+
+  /* ---------------- 判决 ---------------- */
+  function judge(m, mode, phaseOn) {
+    var f = [], T = TH[mode];
+
+    function add(key, factor, sev, title, ev, advice, prio) {
+      f.push({ key: key, factor: factor, sev: sev, title: title, ev: ev, advice: advice, prio: prio });
+    }
+
+    if (mode === 'bright' || mode === 'phase') {
+      var isPhase = mode === 'phase';
+      /* 1. 照明 / 曝光 */
+      if (m.bgLevel > T.bgOver || m.clipHi > T.clipOver || m.clipChMax > 0.01) {
+        add('bg', '光源强度 / 光圈', 'bad', '背景接近纯白，图像过曝',
+          '背景本底 ' + m.bgLevel.toFixed(0) + '/255，削顶像素 ' + (m.clipHi * 100).toFixed(2) + '%',
+          '把光源亮度降到背景约 200–230（不要顶到头）；若仍过亮，关小视场光阑并把聚光镜降到合适位置。过曝会把细胞内的细节整片吃掉。',
+          2);
+      } else if (m.bgLevel < 120) {
+        add('bg', '光源强度 / 光圈', 'warn', '背景偏暗，进光不足',
+          '背景本底 ' + m.bgLevel.toFixed(0) + '/255',
+          '适当提高光源亮度或开大光圈；暗到这一步时相机的暗噪声会占主导，细节被噪声淹没。', 2);
+      } else {
+        add('bg', '光源强度 / 光圈', 'ok', '背景亮度合适',
+          '背景本底 ' + m.bgLevel.toFixed(0) + '/255（建议 150–235）', '', 2);
+      }
+
+      /* 2. 对比度 */
+      if (m.dyn < T.dynLow) {
+        add('dyn', '对比度 / 样品厚度', 'warn', '画面整体发灰，对比度不足',
+          '动态范围 (p99−p1)/255 = ' + m.dyn.toFixed(3) + '（建议 > ' + T.dynLow + '）',
+          '先确认样品没有过厚/过密；再关小视场光阑、把聚光镜对中并调焦，通常能把对比度拉回来。', 3);
+      }
+
+      /* 3. 对焦：边缘宽度（px），离焦越远越宽 */
+      if (m.nEdge < 120 || m.edgeW === null) {
+        add('focus', '调焦', 'na', '可用边缘太少，无法判断对焦',
+          '有效边缘 ' + m.nEdge + ' 条（需 ≥120）',
+          '视野里没有足够清晰的边界（空视野、对比度太低或信号太弱）。先找到有结构的区域，再谈对焦。', 1);
+      } else if (m.edgeW >= T.focusBad) {
+        add('focus', '调焦', 'bad', '明显失焦，边缘发虚',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px（清晰应 < ' + T.focusWarn + ' px）',
+          '用粗准焦把物像调到“最糊→最清”，再细准焦微调；光圈开太大景深很浅，稍微一动就虚。可打开 LabScope 的实时对焦提示。', 1);
+      } else if (m.edgeW >= T.focusWarn) {
+        add('focus', '调焦', 'warn', '轻微失焦，边缘不够锐利',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px（清晰应 < ' + T.focusWarn + ' px）',
+          '再微调一次细准焦；如果刚才动过光圈或换了视野，焦面会跟着变，需要重新对。', 1);
+      } else {
+        add('focus', '调焦', 'ok', '对焦准确',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px（清晰 < ' + T.focusWarn + ' px）', '', 1);
+      }
+
+      /* 4. 视野内容 */
+      if (m.structFrac < T.emptyFrac) {
+        add('empty', '取样 / 视野选择', 'warn', '视野内几乎没有可辨识结构',
+          '结构像素占比 ' + (m.structFrac * 100).toFixed(1) + '%',
+          '移动载物台找有细胞的区域，或换低倍物镜先定位；空视野下任何“质量指标”都没有意义。', 4);
+      }
+
+      /* 5. 相差环：只在"相差"这一档里要求，明场不苛求 */
+      if (isPhase) {
+        if (m.nObj < 5) {
+          add('phase', '相差元件', 'warn', '可用结构太少，无法确认相差环',
+            '有效对象 ' + m.nObj + ' 个（需 ≥ 5）',
+            '先把视野移到有细胞的位置再拍；空视野下无法判断相差环是否生效。', 5);
+        } else if (m.halo >= T.haloGood) {
+          add('phase', '相差元件', 'ok', '相差环已检出，确实是相差图像',
+            '外环过冲比 ' + m.halo.toFixed(2) + '（≥ ' + T.haloGood + '）', '', 5);
+        } else if (m.halo >= T.haloWeak) {
+          add('phase', '相差元件', 'warn', '相差环偏弱，可能没对中',
+            '外环过冲比 ' + m.halo.toFixed(2) + '（正常 ≥ ' + T.haloGood + '）',
+            '转动聚光镜上的相差环对中螺钉，让亮环与物镜后焦面的相位环重合；对中不良时细胞轮廓只剩一半。', 5);
+        } else {
+          add('phase', '相差元件', 'bad', '未检出相差环：这张不像相差图',
+            '外环过冲比 ' + (m.halo === null ? '—' : m.halo.toFixed(2)) + '（相差图应 ≥ ' + T.haloGood + '）',
+            '检查：① 物镜是否为 Ph 相差物镜；② 聚光镜转盘切到对应的 Ph 环（Ph1/Ph2/Ph3 要和物镜匹配）；③ 相差环是否已对中。没有相差环时，细胞内部会变成一片均匀的灰。', 5);
+        }
+      }
+
+      /* 6. 白平衡 */
+      if (m.cast > T.castBad) {
+        add('wb', '白平衡', 'bad', '背景明显偏色',
+          '通道中值 R/G/B = ' + m.rgb.join('/') + '，色偏 ' + m.cast.toFixed(1) + '%',
+          '在相机里做一次白平衡（对着空白视野或白纸），或把光源色温调到与相机预设一致；偏色会让染色结果看起来“不对”，也会让后续拼图出现色差。', 6);
+      } else if (m.cast > T.castWarn) {
+        add('wb', '白平衡', 'warn', '背景轻微偏色',
+          '通道中值 R/G/B = ' + m.rgb.join('/') + '，色偏 ' + m.cast.toFixed(1) + '%',
+          '可在相机白平衡里校正一次；若用于定量比色/拼接，建议必须校正。', 6);
+      } else {
+        add('wb', '白平衡', 'ok', '背景中性',
+          '通道中值 R/G/B = ' + m.rgb.join('/') + '，色偏 ' + m.cast.toFixed(1) + '%', '', 6);
+      }
+    }
+
+    if (mode === 'dark') {
+      if (m.bgLevel > T.bgBad) {
+        add('dfbg', '暗场元件 / 光圈', 'bad', '背景不是深黑，暗场没成立',
+          '背景本底 ' + m.bgLevel.toFixed(0) + '/255（暗场应 < ' + T.bgWarn + '）',
+          '典型原因：根本没换暗场聚光镜/暗场物镜，或者光圈开得太大、光源太强。暗场靠的是“只收散射光、不收直射光”，背景必须是接近纯黑的。换暗场元件，光圈收到最小，再把光强调到刚好能看见散射光为止。', 1);
+      } else if (m.bgLevel > T.bgWarn) {
+        add('dfbg', '暗场元件 / 光圈', 'warn', '暗场背景偏灰',
+          '背景本底 ' + m.bgLevel.toFixed(0) + '/255（建议 < ' + T.bgWarn + '）',
+          '把光圈再收小一点、降低光强，并确认载玻片下方没有杂散光；背景越黑，散射信号的信噪比越高。', 1);
+      } else {
+        add('dfbg', '暗场元件 / 光圈', 'ok', '背景深黑，暗场正常',
+          '背景本底 ' + m.bgLevel.toFixed(0) + '/255', '', 1);
+      }
+      if (m.clipHi > T.clipOver) {
+        add('dfclip', '光源强度', 'warn', '高光溢出，散射光过强',
+          '削顶像素 ' + (m.clipHi * 100).toFixed(2) + '%',
+          '降低光强或缩短曝光；暗场里亮的地方很容易过曝，一旦削顶就看不出颗粒和轮廓。', 2);
+      }
+      if (m.dyn < T.dynLow) {
+        add('dfdyn', '散射信号', 'warn', '散射信号太弱',
+          '动态范围 ' + m.dyn.toFixed(3),
+          '检查样品是否太薄/太小、暗场环是否对中；必要时延长曝光，但别把背景一起提亮。', 3);
+      }
+      if (m.cast > T.castWarn) {
+        add('dfwb', '白平衡', 'warn', '暗场背景偏色',
+          '通道中值 ' + m.rgb.join('/') + '，色偏 ' + m.cast.toFixed(1) + '%',
+          '暗场对色偏很敏感（散射光本身带颜色时更要小心）；做一次白平衡，避免把散射光误判成荧光信号。', 4);
+      }
+      if (m.nEdge < 120 || m.edgeW === null) {
+        add('dffocus', '调焦', 'na', '可用边缘太少，无法判断对焦',
+          '有效边缘 ' + m.nEdge + ' 条（需 ≥120）', '', 5);
+      } else if (m.edgeW >= T.focusBad) {
+        add('dffocus', '调焦', 'bad', '明显失焦（暗场）',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px（清晰应 < ' + T.focusWarn + ' px）',
+          '暗场景深浅，重新对焦；散射光很弱时可以先提高光强对焦，再调回来。', 5);
+      } else if (m.edgeW >= T.focusWarn) {
+        add('dffocus', '调焦', 'warn', '轻微失焦（暗场）',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px（清晰应 < ' + T.focusWarn + ' px）',
+          '微调细准焦。', 5);
+      } else {
+        add('dffocus', '调焦', 'ok', '对焦准确（暗场）',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px', '', 5);
+      }
+    }
+
+    if (mode === 'fluor') {
+      /* 1. 黑平衡 / 环境光：看最亮通道的背景水平 */
+      if (m.bgChMax > T.bgBad) {
+        add('flbg', '黑平衡 / 环境光', 'bad', '背景本底过高，黑平衡没做好',
+          '最亮通道背景 ' + m.bgChMax + '/255（应 < ' + T.bgWarn + '），整幅都蒙着一层',
+          '先关掉明场灯、拉上遮光罩、关房间灯，再在软件里做一次黑平衡（盖上目镜盖采一幅全黑帧定标）。本底抬起来后，弱信号会直接没进背景里。若做完黑平衡本底仍高，说明增益也开大了，一并降下来。', 1);
+      } else if (m.bgChMax > T.bgWarn) {
+        add('flbg', '黑平衡 / 环境光', 'warn', '背景本底偏高',
+          '最亮通道背景 ' + m.bgChMax + '/255（建议 < ' + T.bgWarn + '）',
+          '检查遮光罩是否拉严、明场灯是否已关，并补一次黑平衡。', 1);
+      } else {
+        add('flbg', '黑平衡 / 环境光', 'ok', '背景干净',
+          '最亮通道背景 ' + m.bgChMax + '/255', '', 1);
+      }
+
+      /* 2. 增益 / 曝光：顶部平台 + 削顶 + 近饱和 */
+      var cn = ['R', 'G', 'B'][m.clipCh.indexOf(m.clipChMax)];
+      var tn = ['R', 'G', 'B'][m.hotCh.indexOf(m.hotChMax)];
+      if (m.plateau > T.plateauBad) {
+        add('flclip', '增益 / 曝光', 'bad', '增益偏高，信号被压平',
+          '最高三级像素占前景 ' + (m.plateau * 100).toFixed(0) + '%（正常 < ' +
+          (T.plateauWarn * 100).toFixed(0) + '%），各通道最大值 ' +
+          m.chStats[0].max + '/' + m.chStats[1].max + '/' + m.chStats[2].max,
+          '增益降一档，不够亮就用更长曝光补。增益抬高后信号会提前被压成一片，胞内结构、细胞轮廓都丢了；' +
+          '这种压平不一定到 255，导出时整体缩放过就看不出削顶。', 2);
+      } else if (m.plateau > T.plateauWarn) {
+        add('flclip', '增益 / 曝光', 'warn', '信号接近饱和',
+          '最高三级像素占前景 ' + (m.plateau * 100).toFixed(0) + '%',
+          '降一档增益或缩短曝光，让最亮部分留出余量。', 2);
+      } else if (m.clipChMax > T.clipOver) {
+        add('flclip', '增益 / 曝光', 'bad', '信号过强，' + cn + ' 通道已削顶',
+          cn + ' 通道削顶 ' + (m.clipChMax * 100).toFixed(2) + '%（阈值 ' + (T.clipOver * 100).toFixed(1) + '%）',
+          '缩短曝光或降低增益，直到该通道削顶降到 0 附近。', 2);
+      } else if (m.hotChMax >= T.hotOver) {
+        add('flclip', '增益 / 曝光', 'warn', '信号接近饱和（' + tn + ' 通道）',
+          tn + ' 通道 ≥245 像素占 ' + (m.hotChMax * 100).toFixed(2) + '%',
+          '曝光降一档，让直方图离 255 留出余量。', 2);
+      }
+
+      /* 3. 信号强弱 */
+      if (m.plateau <= T.plateauWarn && m.clipChMax <= T.clipOver && m.hotChMax < T.hotOver) {
+        if (m.p99 < T.sigBad) {
+          add('flweak', '激发光 / 曝光 / 增益', 'bad', '荧光信号很弱，几乎看不到结构',
+            'p99 = ' + m.p99.toFixed(0) + '/255（< ' + T.sigBad + '）· 结构占比 ' + (m.structFrac * 100).toFixed(1) + '%',
+            '先确认滤光片/荧光团匹配、光路没被挡，再延长曝光 2–4 倍重拍；增益能不升就不升。', 3);
+        } else if (m.p99 < T.sigWarn) {
+          add('flweak', '激发光 / 曝光 / 增益', 'warn', '荧光信号偏弱',
+            'p99 = ' + m.p99.toFixed(0) + '/255（建议 > ' + T.sigWarn + '）',
+            '可以再延长一档曝光，或把激发光功率调高。', 3);
+        } else {
+          add('flsig', '激发光 / 曝光 / 增益', 'ok', '信号强度合适',
+            'p99 = ' + m.p99.toFixed(0) + '/255 · 削顶 ' + (m.clipChMax * 100).toFixed(2) + '%', '', 3);
+        }
+      }
+
+      /* 4. 通道分离 */
+      var strong = Math.max(m.chanP99[0], m.chanP99[1], m.chanP99[2]);
+      var weak = Math.min(m.chanP99[0], m.chanP99[1], m.chanP99[2]);
+      if (strong > 30 && weak / (strong + 1e-6) > T.shadowLow) {
+        add('flch', '滤光片 / 通道分离', 'warn', '通道之间没有明显分离',
+          '各通道 p99 = ' + m.chanP99.join(' / '),
+          '检查滤光片组与荧光团是否匹配、是否串色。', 4);
+      }
+
+      /* 5. 对焦 */
+      if (m.nEdge < 120 || m.edgeW === null) {
+        add('flfocus', '调焦', 'na', '可用边缘太少，无法判断对焦',
+          '有效边缘 ' + m.nEdge + ' 条（需 ≥ 120）', '', 5);
+      } else if (m.edgeW >= T.focusBad) {
+        add('flfocus', '调焦', 'bad', '明显失焦（荧光）',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px（荧光清晰应 < ' + T.focusWarn + ' px）',
+          '建议先转明场对好焦再切荧光；切换滤光块后焦面会漂移。', 5);
+      } else if (m.edgeW >= T.focusWarn) {
+        add('flfocus', '调焦', 'warn', '轻微失焦（荧光）',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px', '微调细准焦。', 5);
+      } else {
+        add('flfocus', '调焦', 'ok', '对焦准确（荧光）',
+          '边缘宽度 ' + m.edgeW.toFixed(1) + ' px', '', 5);
+      }
+    }
+
+    f.sort(function (a, b) { return a.prio - b.prio; });
+    return f;
+  }
+
+  function summarize(findings) {
+    var bad = 0, warn = 0, ok = 0;
+    findings.forEach(function (x) {
+      if (x.sev === 'bad') bad++; else if (x.sev === 'warn') warn++; else if (x.sev === 'ok') ok++;
+    });
+    var score = Math.max(0, Math.min(100, 100 - 24 * bad - 9 * warn));
+    var verdict = score >= 85 ? '良好' : score >= 62 ? '需改进' : '不合格';
+    return { score: score, verdict: verdict, bad: bad, warn: warn, ok: ok };
+  }
+
+
+  /* ---------------- 一句话待办：给界面直接显示 ---------------- */
+  var TODO = {
+    focus: '需调焦', dffocus: '需调焦', flfocus: '需调焦',
+    bg: '需调光源', dyn: '需提高对比度',
+    empty: '需换视野', wb: '需白平衡', dfwb: '需白平衡',
+    dfbg: '需使用暗场元件', dfclip: '需降低光强',
+    dfdyn: '需检查暗场环', flbg: '需做黑平衡',
+    flclip: '需降低增益', flweak: '需延长曝光',
+    flch: '需检查滤光片'
+  };
+  function todo(f) {
+    if (!f || f.sev === 'ok' || f.sev === 'na') return '';
+    if (f.key === 'phase') return f.sev === 'bad' ? '需插入相差环' : '需对中相差环';
+    if (f.key === 'bg') return f.title.indexOf('过曝') >= 0 ? '需关小光圈' : '需提高亮度';
+    if (f.key === 'pdf') return '';
+    return TODO[f.key] || f.factor;
+  }
+
+  /* ---------------- 简单的成像方式预设 ----------------
+     只按明暗分：亮 -> 明场，暗 -> 荧光。按钮永远可以手动改。 */
+  function guessMode(img) {
+    var d = img.data, n = img.width * img.height;
+    var h = new Int32Array(256), i, p;
+    for (i = 0, p = 0; i < n; i++, p += 4) {
+      var l = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+      h[l < 0 ? 0 : l > 255 ? 255 : (l + 0.5) | 0]++;
+    }
+    var acc = 0, med = 128;
+    for (i = 0; i < 256; i++) { acc += h[i]; if (acc * 2 >= n) { med = i; break; } }
+    var bright = med >= 60;
+    return {
+      mode: bright ? 'bright' : 'fluor',
+      med: med,
+      why: bright ? ('画面偏亮（中位亮度 ' + med + '/255）→ 默认明场')
+                  : ('画面偏暗（中位亮度 ' + med + '/255）→ 默认荧光')
+    };
+  }
+
+  return { analyze: analyze, guessMode: guessMode, summarize: summarize, todo: todo, TH: TH };
+})();
+
+
+
+
+
+
+
+
+</script>
+<script>/*
+ * 极简 TIFF 解码器（浏览器端，纯 JS）
+ * 支持：基线 TIFF、小端/大端、8/16 bit、灰度/RGB/RGBA、
+ *       压缩 = 无 / LZW(5) / Deflate(8, 32946)、Predictor 1/2。
+ * 不支持：分块(tile)、BigTIFF、调色板、CMYK、有符号浮点。
+ * LZW 的码宽提前一位增长（early change）已对 PIL/libtiff 输出逐字节验证。
+ */
+var TIFF = (function () {
+  'use strict';
+
+  function fail(msg) { throw new Error(msg); }
+
+  async function decode(buf) {
+    var dv = new DataView(buf);
+    if (buf.byteLength < 8) fail('文件太小，不是 TIFF');
+    var bo = dv.getUint16(0, false);
+    var le = bo === 0x4949;                       // 'II' 小端
+    if (!le && bo !== 0x4D4D) fail('不是 TIFF 文件头');
+    var magic = dv.getUint16(2, le);
+    if (magic === 43) fail('暂不支持 BigTIFF');
+    if (magic !== 42) fail('TIFF 魔数不对（' + magic + '）');
+
+    var ifd = dv.getUint32(4, le);
+    var tags = readIFD(dv, ifd, le);
+
+    var w = num(tags, 256, 0), h = num(tags, 257, 0);
+    if (!w || !h) fail('TIFF 缺少尺寸信息');
+    var comp = num(tags, 259, 1);
+    var phot = num(tags, 262, 2);
+    var spp = num(tags, 277, 1);
+    var planar = num(tags, 284, 1);
+    var pred = num(tags, 317, 1);
+    var bps = arr(tags, 258, spp);
+    var offsets = arr(tags, 273, 1);
+    var counts = arr(tags, 279, 1);
+
+    if (tags[322]) fail('暂不支持分块（tiled）TIFF');
+    if (planar !== 1) fail('暂不支持分离式（PlanarConfiguration=2）TIFF');
+    if (phot === 3) fail('暂不支持调色板 TIFF');
+    if (phot !== 2 && phot !== 1 && phot !== 0) fail('不支持的色彩空间（photometric=' + phot + '）');
+
+    var depth = bps[0] === 16 ? 2 : 1;
+    if (bps[0] !== 8 && bps[0] !== 16) fail('暂不支持 ' + bps[0] + ' bit TIFF');
+    if (spp !== 1 && spp !== 3 && spp !== 4) fail('暂不支持 ' + spp + ' 通道 TIFF');
+
+    var rowsPerStrip = num(tags, 278, h);
+    if (!rowsPerStrip || rowsPerStrip > h) rowsPerStrip = h;
+    if (offsets.length === 1 && counts.length === 1 && rowsPerStrip < h) {
+      // 少数写入器只给一条，按整图处理
+      rowsPerStrip = h;
+    }
+    if (counts.length < offsets.length) counts = new Array(offsets.length).fill(0);
+
+    var rowBytes = w * spp * depth;
+    var out = new Uint8ClampedArray(w * h * 4);
+    var y = 0, si = 0;
+
+    while (y < h && si < offsets.length) {
+      var rows = Math.min(rowsPerStrip, h - y);
+      var need = rows * rowBytes;
+      var src = new Uint8Array(buf, offsets[si], Math.min(counts[si], buf.byteLength - offsets[si]));
+      var data = await inflateStrip(src, comp, need);
+      if (data.length < need) {
+        // 末尾 strip 可能被截断，补零
+        var t = new Uint8Array(need); t.set(data); data = t;
+      }
+      if (pred === 2) undoPredictor(data, rowBytes, spp, depth, rows);
+
+      // 直接写 RGBA
+      var base = y * w * 4;
+      var hi = (depth === 2 && le) ? 1 : 0;      // 16 bit 取高位字节
+      for (var r = 0; r < rows; r++) {
+        var s0 = r * rowBytes;
+        var d0 = base + r * w * 4;
+        for (var x = 0; x < w; x++) {
+          var o = d0 + x * 4, s = s0 + x * spp * depth;
+          var R, G, B;
+          if (spp === 1) {
+            R = G = B = data[s + hi];
+            if (phot === 0) { R = 255 - R; G = 255 - G; B = 255 - B; }
+          } else {
+            R = data[s + hi]; G = data[s + depth + hi]; B = data[s + 2 * depth + hi];
+          }
+          out[o] = R; out[o + 1] = G; out[o + 2] = B; out[o + 3] = 255;
+        }
+      }
+      y += rows; si++;
+    }
+    return { width: w, height: h, data: out };
+  }
+
+  /* ---- IFD ---- */
+  function readIFD(dv, off, le) {
+    var tags = {};
+    var n = dv.getUint16(off, le);
+    for (var i = 0; i < n; i++) {
+      var e = off + 2 + i * 12;
+      var tag = dv.getUint16(e, le);
+      var typ = dv.getUint16(e + 2, le);
+      var cnt = dv.getUint32(e + 4, le);
+      var size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 }[typ] || 1;
+      var vo = size * cnt <= 4 ? e + 8 : dv.getUint32(e + 8, le);
+      var vals = [];
+      for (var k = 0; k < cnt; k++) {
+        var p = vo + k * size;
+        if (typ === 3) vals.push(dv.getUint16(p, le));
+        else if (typ === 4) vals.push(dv.getUint32(p, le));
+        else if (typ === 1 || typ === 6 || typ === 7) vals.push(dv.getUint8(p));
+        else if (typ === 5) vals.push(dv.getUint32(p, le) / (dv.getUint32(p + 4, le) || 1));
+        else if (typ === 8) vals.push(dv.getInt16(p, le));
+        else if (typ === 9) vals.push(dv.getInt32(p, le));
+        else vals.push(dv.getUint8(p));
+      }
+      tags[tag] = vals;
+    }
+    return tags;
+  }
+
+  function num(tags, id, dflt) {
+    var a = tags[id];
+    return (a && a.length) ? a[0] : dflt;
+  }
+  function arr(tags, id, n) {
+    var a = tags[id];
+    if (!a || !a.length) return n ? new Array(n).fill(0) : [];
+    return a;
+  }
+
+  /* ---- Predictor 2：水平差分还原 ---- */
+  function undoPredictor(d, rowBytes, spp, depth, rows) {
+    if (depth === 1) {
+      for (var r = 0; r < rows; r++) {
+        var o = r * rowBytes;
+        for (var i = spp; i < rowBytes; i++) d[o + i] = (d[o + i] + d[o + i - spp]) & 255;
+      }
+    } else {
+      for (var r2 = 0; r2 < rows; r2++) {
+        var o2 = r2 * rowBytes;
+        for (var i2 = spp * 2; i2 < rowBytes; i2 += 2) {
+          var v = (d[o2 + i2] << 8 | d[o2 + i2 + 1]) + (d[o2 + i2 - 2 * spp] << 8 | d[o2 + i2 - 2 * spp + 1]);
+          d[o2 + i2] = (v >> 8) & 255; d[o2 + i2 + 1] = v & 255;
+        }
+      }
+    }
+  }
+
+  /* ---- 解压 ---- */
+  async function inflateStrip(src, comp, need) {
+    if (comp === 1) return src;
+    if (comp === 5) return lzw(src, need);
+    if (comp === 8 || comp === 32946) return await inflate(src, need);
+    fail('暂不支持的压缩方式：' + comp);
+  }
+
+  // LZW（码宽提前一位增长，与 libtiff 一致）
+  var PREFIX = new Int32Array(4096), SUFFIX = new Uint8Array(4096),
+      FIRST = new Uint8Array(4096), STACK = new Uint8Array(4096);
+  function lzw(src, need) {
+    var out = new Uint8Array(need);
+    var op = 0, ip = 0, bitBuf = 0, bitCnt = 0;
+    var codeSize = 9, next = 258, prev = -1;
+    for (var i = 0; i < 256; i++) { PREFIX[i] = -1; SUFFIX[i] = i; FIRST[i] = i; }
+    var len = src.length;
+
+    while (op < need) {
+      while (bitCnt < codeSize) {
+        if (ip >= len) { bitBuf = 0; bitCnt = 32; break; }
+        bitBuf = (bitBuf << 8) | src[ip++];
+        bitCnt += 8;
+      }
+      bitCnt -= codeSize;
+      var code = (bitBuf >>> bitCnt) & ((1 << codeSize) - 1);
+      if (code === 256) { codeSize = 9; next = 258; prev = -1; continue; }
+      if (code === 257) break;
+
+      var sp = 0, cur = code;
+      if (prev === -1) {
+        out[op++] = SUFFIX[code];
+        FIRST[code] = SUFFIX[code];
+        prev = code;
+        continue;
+      }
+      if (code >= next) {                     // KwKwK
+        STACK[sp++] = FIRST[prev];
+        cur = prev;
+      }
+      while (cur >= 256) { STACK[sp++] = SUFFIX[cur]; cur = PREFIX[cur]; }
+      STACK[sp++] = SUFFIX[cur];
+      var f = STACK[sp - 1];
+      while (sp > 0) out[op++] = STACK[--sp];
+
+      if (next < 4096) {
+        PREFIX[next] = prev; SUFFIX[next] = f; FIRST[next] = FIRST[prev]; next++;
+      }
+      if (next === (1 << codeSize) - 1 && codeSize < 12) codeSize++;
+      prev = code;
+    }
+    return out;
+  }
+
+  async function inflate(src, need) {
+    if (typeof DecompressionStream === 'undefined') fail('浏览器不支持 DecompressionStream，无法解压 Deflate TIFF');
+    var fmt = 'deflate';
+    try {
+      return await pipe(src, fmt, need);
+    } catch (e) {
+      return await pipe(src, 'deflate-raw', need);
+    }
+  }
+  async function pipe(src, fmt, need) {
+    var ds = new DecompressionStream(fmt);
+    var writer = ds.writable.getWriter();
+    writer.write(src); writer.close();
+    var reader = ds.readable.getReader();
+    var chunks = [], total = 0;
+    for (;;) {
+      var r = await reader.read();
+      if (r.done) break;
+      chunks.push(r.value); total += r.value.length;
+    }
+    var out = new Uint8Array(Math.max(total, need));
+    var o = 0;
+    for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], o); o += chunks[i].length; }
+    return out;
+  }
+
+  return { decode: decode };
+})();
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const cv = $('cv');
+const ctx = cv.getContext('2d', {willReadFrequently:true});
+const MAXSIDE = 1200;
+
+let current = null;      // {w,h,data:ImageData, name, ms}
+let displayMode = 'raw'; // raw 原样 / enh 增强
+let mode = 'bright';
+
+/* ---------- 简短建议（把演示版的长段落压成一句） ---------- */
+const FIX = {
+  bg:      '降光源或关小光圈',
+  dyn:     '关小视场光阑、把聚光镜对中',
+  focus:   '重新对焦',
+  empty:   '移动载物台找有细胞的区域',
+  wb:      '对着空白视野做一次白平衡',
+  dfbg:    '换暗场元件、光圈收到最小',
+  dfclip:  '降低光强或缩短曝光',
+  dfdyn:   '样品太薄或暗场环没对中',
+  dfwb:    '做一次白平衡',
+  flbg:    '关明场灯、拉遮光罩、做黑平衡',
+  flclip:  '缩短曝光或降低增益',
+  flweak:  '确认滤光片匹配，再延长曝光',
+  flch:    '检查滤光片组与荧光团是否匹配',
+  flfocus: '重新对焦'
+};
+function fixFor(f){
+  if (f.sev === 'ok' || f.sev === 'na') return '';
+  if (f.key === 'phase') return f.sev === 'bad'
+    ? '插入相差环并对中（Ph1/2/3 要与物镜匹配）'
+    : '转对中螺钉把相差环调正';
+  return FIX[f.key] || '';
+}
+
+/* ---------- 读文件 ---------- */
+function extOf(name){
+  const m = /\.([a-z0-9]+)$/i.exec(name || '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+async function readImage(file){
+  const ext = extOf(file.name);
+  const isTif = ext === 'tif' || ext === 'tiff' ||
+                file.type === 'image/tiff';
+  if (isTif){
+    const buf = await file.arrayBuffer();
+    return await TIFF.decode(buf);
+  }
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement('canvas');
+  c.width = bmp.width; c.height = bmp.height;
+  c.getContext('2d').drawImage(bmp, 0, 0);
+  bmp.close && bmp.close();
+  return { width: c.width, height: c.height,
+           data: c.getContext('2d').getImageData(0, 0, c.width, c.height).data };
+}
+
+/* 缩放 + 取像素 */
+function toAnalysis(img){
+  const { width: W, height: H, data } = img;
+  const s = Math.min(1, MAXSIDE / Math.max(W, H));
+  const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+  const src = document.createElement('canvas');
+  src.width = W; src.height = H;
+  src.getContext('2d').putImageData(new ImageData(data, W, H), 0, 0);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const cx = c.getContext('2d', {willReadFrequently:true});
+  cx.imageSmoothingEnabled = true;
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(src, 0, 0, w, h);
+  return { w, h, id: cx.getImageData(0, 0, w, h) };
+}
+
+/* 猜模态 */
+function guessMode(id){
+  const d = id.data, n = id.width * id.height;
+  let dark = 0, sat = 0;
+  for (let i = 0, p = 0; i < n; i++, p += 4){
+    const r = d[p], g = d[p+1], b = d[p+2];
+    const l = 0.299*r + 0.587*g + 0.114*b;
+    if (l < 30) dark++;
+    const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+    if (mx > 70 && mx - mn > 45) sat++;
+  }
+  const df = dark / n, sf = sat / n;
+  if (df > 0.45) return sf > 0.06 ? 'fluor' : 'dark';
+  return 'bright';
+}
+
+/* ---------- 显示（自动色阶，仅显示） ---------- */
+function paint(id){
+  const w = id.width, h = id.height;
+  cv.width = w; cv.height = h;
+  if (displayMode === 'raw'){
+    // 原样：与 Windows 照片 / ImageJ 等看图工具一致
+    ctx.putImageData(id, 0, 0);
+    $('dispNote').textContent = '显示：原样（与看图工具一致）· 判定用原始像素';
+    return;
+  }
+  ctx.putImageData(id, 0, 0);
+  const d = id.data, n = w*h, hist = new Int32Array(256);
+  for (let i = 0, p = 0; i < n; i++, p += 4){
+    const l = (0.299*d[p] + 0.587*d[p+1] + 0.114*d[p+2] + .5) | 0;
+    hist[l < 0 ? 0 : l > 255 ? 255 : l]++;
+  }
+  let acc = 0, lo = 0, hi = 255;
+  for (let v = 0; v < 256; v++){ acc += hist[v]; if (acc >= n*0.005){ lo = v; break; } }
+  acc = 0;
+  for (let v = 255; v >= 0; v--){ acc += hist[v]; if (acc >= n*0.003){ hi = v; break; } }
+  if (hi - lo < 24){ lo = Math.max(0, lo - 12); hi = Math.min(255, hi + 12); }
+  const span = Math.max(8, hi - lo);
+  const gain = Math.min(3.2, 255 / span);
+  const black = lo - (255 - gain * span) / (2 * gain);
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++){
+    const o = (v - black) * gain;
+    lut[v] = o < 0 ? 0 : o > 255 ? 255 : o;
+  }
+  const out = ctx.getImageData(0, 0, w, h), od = out.data;
+  for (let p = 0; p < od.length; p += 4){
+    od[p] = lut[od[p]]; od[p+1] = lut[od[p+1]]; od[p+2] = lut[od[p+2]];
+  }
+  ctx.putImageData(out, 0, 0);
+  $('dispNote').textContent = '显示：增强（仅改显示）· 判定用原始像素';
+}
+
+/* ---------- 渲染 ---------- */
+const SEV = {bad:'有问题', warn:'要注意', ok:'正常', na:'未检查'};
+const RANK = {bad:0, warn:1, na:2, ok:3};
+
+function render(res){
+  const f = res.findings, s = MQ.summarize(f);
+  const color = s.score >= 85 ? '#2ecc71' : s.score >= 62 ? '#f5a524' : '#ef4d5a';
+  $('score').textContent = s.score;
+  $('score').style.color = color;
+  $('arc').style.stroke = color;
+  $('arc').style.strokeDashoffset = 188.5 - 188.5 * s.score / 100;
+  $('verdict').textContent = s.verdict;
+  $('verdict').style.color = color;
+
+  const bad = f.filter(x => x.sev === 'bad').length;
+  const warn = f.filter(x => x.sev === 'warn').length;
+  $('vsub').textContent = (bad + warn)
+    ? [bad ? bad + ' 项严重' : '', warn ? warn + ' 项要注意' : ''].filter(Boolean).join(' · ')
+    : '未发现明显问题';
+
+  const jobs = f.filter(x => x.sev === 'bad' || x.sev === 'warn')
+                .sort((a, b) => (RANK[a.sev] - RANK[b.sev]) || (a.prio - b.prio));
+  const box = $('issues');
+  box.innerHTML = jobs.length
+    ? jobs.map((x, i) => '<div class="ti ' + x.sev + '"><span class="n">' + (i + 1) + '</span>' +
+        '<span class="lab">' + MQ.todo(x) + '</span>' +
+        '<span class="sev">' + (x.sev === 'bad' ? '严重' : '建议') + '</span></div>').join('')
+    : '<div class="allgood">✓ 这张图没有明显问题，可以继续拍摄下一张。</div>';
+
+  $('evList').innerHTML = f.filter(x => x.sev !== 'ok').map(x =>
+    '<div class="evi ' + x.sev + '"><div class="h">' + x.factor + ' · ' + x.title + '</div>' +
+    (x.ev ? '<div class="e">' + x.ev + '</div>' : '') +
+    (fixFor(x) ? '<div class="a">→ ' + fixFor(x) + (x.advice ? '　' + x.advice : '') + '</div>' : '') +
+    '</div>').join('');
+
+  const m = res.metrics;
+  const rows = [
+    ['背景本底 B', m.bgLevel.toFixed(0) + ' / 255'],
+    ['动态范围', (m.dyn*100).toFixed(1) + ' %'],
+    ['单通道削顶', m.clipCh.map(v => (v*100).toFixed(2)).join(' / ') + ' %'],
+    ['前景纹理', m.texture === null ? '—' : m.texture.toFixed(3)],
+    ['边缘宽度', m.edgeW === null ? '—' : m.edgeW.toFixed(1) + ' px'],
+    ['结构占比', (m.structFrac*100).toFixed(1) + ' %'],
+    ['色偏', m.cast.toFixed(1) + ' %'],
+    ['相差环过冲', m.halo === null ? '—' : m.halo.toFixed(2)]
+  ];
+  $('metrics').innerHTML = rows.map(r => '<div class="mg"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
+
+  document.querySelectorAll('.mode').forEach(b =>
+    b.classList.toggle('on', b.dataset.mode === mode));
+  $('timing').textContent = '解析 ' + (current.parseMs|0) + ' ms · 分析 ' + res.ms.toFixed(0) +
+                            ' ms · ' + current.w + '×' + current.h;
+}
+
+function analyze(){
+  if (!current) return;
+  const res = MQ.analyze(current.id, mode, mode === 'bright');
+  render(res);
+}
+
+/* ---------- 载入 ---------- */
+async function load(file){
+  if (!file) return;
+  const t0 = performance.now();
+  try {
+    const img = await readImage(file);
+    const t1 = performance.now();
+    const a = toAnalysis(img);
+    current = { w: a.w, h: a.h, id: a.id, name: file.name, parseMs: t1 - t0 };
+    // 每张新图都重新判断明暗类型，不沿用上一张的选择
+    const g = MQ.guessMode(a.id);
+    mode = g.mode;
+    $('autoWhy').textContent = '自动预设：' + g.why;
+        $('meta').textContent = img.width + '×' + img.height;
+    $('drop').classList.add('bar');
+    $('drop').querySelector('.t').textContent = file.name;
+    $('drop').querySelector('.s').textContent = '点击换一张 · 不支持时按扩展名重新解析';
+    $('result').hidden = false;
+    paint(a.id);
+    analyze();
+  } catch (e){
+    toast('读不了这个文件：' + (e && e.message ? e.message : e));
+    console.error(e);
+  }
+}
+
+/* ---------- 交互 ---------- */
+$('drop').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
+
+['dragenter','dragover'].forEach(t => document.addEventListener(t, e => {
+  e.preventDefault(); $('drop').classList.add('over');
+}));
+['dragleave','drop'].forEach(t => document.addEventListener(t, e => {
+  e.preventDefault(); $('drop').classList.remove('over');
+}));
+document.addEventListener('drop', e => {
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) load(f);
+});
+document.addEventListener('paste', e => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  for (const it of items){
+    if (it.kind === 'file'){ const f = it.getAsFile(); if (f) { load(f); break; } }
+  }
+});
+
+$('btnNext').addEventListener('click', () => $('file').click());
+
+$('dispSeg').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  displayMode = b.dataset.d;
+  $('dispSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  if (current) paint(current.id);
+});
+
+$('modes').addEventListener('click', e => {
+  const b = e.target.closest('.mode');
+  if (!b) return;
+  mode = b.dataset.mode;
+  analyze();
+});
+
+let tid;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(tid); tid = setTimeout(() => t.classList.remove('on'), 4000);
+}
+</script>
+</body>
+</html>
+
+
+
