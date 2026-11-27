@@ -315,8 +315,8 @@ var MQ = (function () {
       clipOver: 0.003,    // 单通道削顶占比。图里那根红色标尺约占 0.16%，所以在 0.3% 以下不会误报
       hotOver: 0.015,     // 单通道 >=245 的像素占比高于此 -> 接近饱和
       weakSignal: 26,     // p99 低于此 -> 信号弱（旧）
-      sigWarn: 45,        // p99 低于此 -> 信号偏弱
-      sigBad: 20,         // p99 低于此 -> 信号很弱
+      sigWarn: 90,        // 单通道 p99 低于此 -> 信号偏弱（蓝荧光 luma 天生低，不能用亮度）
+      sigBad: 45,         // 单通道 p99 低于此 -> 信号很弱
       focusWarn: 3.8,     // 荧光边缘天生比明场软
       focusBad: 4.8,
       shadowLow: 0.10     // 强通道与弱通道比值低于此 -> 通道不分离
@@ -554,8 +554,10 @@ var MQ = (function () {
       }
       var bg20 = 0, acc = 0, target = n2 * 0.2;
       for (var q = 0; q < 256; q++) { acc += h[q]; if (acc >= target) { bg20 = q; break; } }
+      var p99c = 255, accT = 0, tgt = n2 * 0.01;
+      for (var w = 255; w >= 0; w--) { accT += h[w]; if (accT >= tgt) { p99c = w; break; } }
       // 顶部 15% 占前景的比例：信号被压平时会明显偏高，且不怕JPEG抹平顶部那几级
-      return { max: mx, fg: fg, bg20: bg20, mean: meanV / Math.max(n2, 1), h: h,
+      return { max: mx, fg: fg, bg20: bg20, p99: p99c, mean: meanV / Math.max(n2, 1), h: h,
                plateau: (p99 >= 40 && mx >= 150 && fg > 400 && hi > n2 * 0.01) ? hi / fg : 0 };
     });
     var plateau = 0, bgChMax = 0, domCh = 0;
@@ -565,6 +567,7 @@ var MQ = (function () {
     }
     plateau = chStats[domCh].plateau;
     var domMax = chStats[domCh].max;
+    var sigP99 = Math.max(chStats[0].p99, chStats[1].p99, chStats[2].p99);
 
     /* --- 逐通道削顶：荧光常常只有某一个通道饱和，用亮度削顶会漏判 ---
        （纯绿 G=255 时亮度只有 150，clipHi 仍是 0） */
@@ -619,6 +622,7 @@ var MQ = (function () {
       cast: cast, rgb: [cR, cG, cB],
       clipCh: clipCh, clipChMax: Math.max(clipCh[0], clipCh[1], clipCh[2]),
       plateau: plateau, bgChMax: bgChMax, domMax: domMax, domCh: domCh, chStats: chStats,
+      sigP99: sigP99,
       hotCh: hotCh, hotChMax: Math.max(hotCh[0], hotCh[1], hotCh[2]),
       texture: texture, edgeW: edgeW, nEdge: nEdge,
       satFrac: satCnt / n, structFrac: structCnt / n,
@@ -909,17 +913,17 @@ var MQ = (function () {
 
       /* 3. 信号强弱 */
       if (m.plateau <= T.plateauWarn && m.clipChMax <= T.clipOver && m.hotChMax < T.hotOver) {
-        if (m.p99 < T.sigBad) {
+        if (m.sigP99 < T.sigBad) {
           add('flweak', '激发光 / 曝光 / 增益', 'bad', '荧光信号很弱，几乎看不到结构',
-            'p99 = ' + m.p99.toFixed(0) + '/255（< ' + T.sigBad + '）· 结构占比 ' + (m.structFrac * 100).toFixed(1) + '%',
+            '信号通道 p99 = ' + m.sigP99 + '/255（< ' + T.sigBad + '）· 结构占比 ' + (m.structFrac * 100).toFixed(1) + '%',
             '先确认滤光片/荧光团匹配、光路没被挡，再延长曝光 2–4 倍重拍；增益能不升就不升。', 3);
-        } else if (m.p99 < T.sigWarn) {
+        } else if (m.sigP99 < T.sigWarn) {
           add('flweak', '激发光 / 曝光 / 增益', 'warn', '荧光信号偏弱',
-            'p99 = ' + m.p99.toFixed(0) + '/255（建议 > ' + T.sigWarn + '）',
+            '信号通道 p99 = ' + m.sigP99 + '/255（建议 > ' + T.sigWarn + '）',
             '可以再延长一档曝光，或把激发光功率调高。', 3);
         } else {
           add('flsig', '激发光 / 曝光 / 增益', 'ok', '信号强度合适',
-            'p99 = ' + m.p99.toFixed(0) + '/255 · 削顶 ' + (m.clipChMax * 100).toFixed(2) + '%', '', 3);
+            '信号通道 p99 = ' + m.sigP99 + '/255 · 削顶 ' + (m.clipChMax * 100).toFixed(2) + '%', '', 3);
         }
       }
 
